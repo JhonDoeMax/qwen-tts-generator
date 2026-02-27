@@ -1,6 +1,6 @@
-# TTS Generator
+# QWEN-TTS Generator
 
-A Streamlit web application for text-to-speech synthesis using the TTS API.
+A Streamlit web application for text-to-speech synthesis using the [Qwen-TTS API](https://github.com/JhonDoeMax/qwen-tts-docker).
 
 ## Features
 
