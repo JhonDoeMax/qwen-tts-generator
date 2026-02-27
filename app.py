@@ -16,7 +16,7 @@ with st.form("tts_form"):
         task_type = st.selectbox("Task Type", ["CustomVoice", "VoiceDesign", "Base"], index=0)
         language = st.selectbox("Language", ["Auto", "chinese", "english", "japanese", "korean", "french", "german", "spanish", "russian"], index=0)
         output_format = st.selectbox("Output Format", ["opus", "wav", "flac", "ogg", "mp3"], index=0)
-        speaker = st.text_input("Speaker", value="Vivian")
+        speaker = st.selectbox("Speaker", ["Vivian", "Serena", "Uncle_Fu", "Dylan", "Eric", "Ryan", "Aiden", "Ono_Anna", "Sohee"], index=0)
         instruct = st.text_area("Instruction", value="")
         stream = st.checkbox("Enable streaming", value=False)
     
@@ -89,6 +89,8 @@ if submit:
                     full_audio = b""
                     audio_placeholder = st.empty()
                     status_placeholder = st.empty()
+                    audio_format_val = "opus"
+                    sample_rate = 24000
                     
                     with requests.post(
                         "http://localhost:8188/tts/generate",
@@ -102,10 +104,31 @@ if submit:
                                     line = line.decode('utf-8')
                                     try:
                                         data = json.loads(line)
-                                        if "audio_data" in data:
-                                            chunk = base64.b64decode(data["audio_data"])
+                                        audio_key = None
+                                        if "audio_base64" in data:
+                                            audio_key = "audio_base64"
+                                        elif "audio_bytes" in data:
+                                            audio_key = "audio_bytes"
+                                        elif "audio_data" in data:
+                                            audio_key = "audio_data"
+                                        
+                                        if audio_key:
+                                            chunk = base64.b64decode(data[audio_key])
                                             full_audio += chunk
-                                            audio_placeholder.audio(full_audio, format="audio/ogg")
+                                            
+                                            if data.get("audio_format") == "pcm_s16le":
+                                                import wave
+                                                wav_buffer = io.BytesIO()
+                                                with wave.open(wav_buffer, 'wb') as wav_file:
+                                                    wav_file.setnchannels(1)
+                                                    wav_file.setsampwidth(2)
+                                                    wav_file.setframerate(data.get("sample_rate", 24000))
+                                                    wav_file.writeframes(full_audio)
+                                                wav_buffer.seek(0)
+                                                audio_placeholder.audio(wav_buffer.read(), format="audio/wav")
+                                            else:
+                                                audio_placeholder.audio(full_audio, format="audio/ogg")
+                                            
                                             status_placeholder.info(f"Duration: {data.get('duration_seconds', 0):.2f}s")
                                         elif "text" in data:
                                             status_placeholder.info(f"Processing: {data.get('text', '')}")
@@ -134,17 +157,34 @@ if submit:
                         elif "json" in content_type or "ndjson" in content_type:
                             data = response.json()
                             
-                            if "audio_data" in data:
-                                audio_bytes = base64.b64decode(data["audio_data"])
-                                format_map = {
-                                    "opus": "audio/ogg",
-                                    "wav": "audio/wav",
-                                    "flac": "audio/flac",
-                                    "ogg": "audio/ogg",
-                                    "mp3": "audio/mp3"
-                                }
-                                audio_format = format_map.get(data.get("format", output_format), f"audio/{output_format}")
-                                st.audio(audio_bytes, format=audio_format)
+                            if "audio_data" in data or "audio_bytes" in data:
+                                audio_key = "audio_bytes" if "audio_bytes" in data else "audio_data"
+                                audio_bytes = base64.b64decode(data[audio_key])
+                                audio_format_val = data.get("audio_format", output_format)
+                                
+                                if audio_format_val == "pcm_s16le":
+                                    import wave
+                                    import numpy as np
+                                    sample_rate = data.get("sample_rate", 24000)
+                                    num_samples = data.get("num_samples", len(audio_bytes) // 2)
+                                    wav_buffer = io.BytesIO()
+                                    with wave.open(wav_buffer, 'wb') as wav_file:
+                                        wav_file.setnchannels(1)
+                                        wav_file.setsampwidth(2)
+                                        wav_file.setframerate(sample_rate)
+                                        wav_file.writeframes(audio_bytes)
+                                    wav_buffer.seek(0)
+                                    st.audio(wav_buffer.read(), format="audio/wav")
+                                else:
+                                    format_map = {
+                                        "opus": "audio/ogg",
+                                        "wav": "audio/wav",
+                                        "flac": "audio/flac",
+                                        "ogg": "audio/ogg",
+                                        "mp3": "audio/mp3"
+                                    }
+                                    audio_format = format_map.get(audio_format_val, f"audio/{output_format}")
+                                    st.audio(audio_bytes, format=audio_format)
                                 st.success(f"Audio generated! Duration: {data.get('duration_seconds', 'N/A')}s")
                             else:
                                 st.json(data)
