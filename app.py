@@ -8,6 +8,8 @@ st.set_page_config(page_title="TTS Generator", page_icon="🔊")
 
 st.title("🔊 TTS Generator")
 
+endpoint = st.text_input("TTS Endpoint", value="http://localhost:8188/tts/generate")
+
 with st.form("tts_form"):
     col1, col2 = st.columns(2)
     
@@ -16,7 +18,7 @@ with st.form("tts_form"):
         task_type = st.selectbox("Task Type", ["CustomVoice", "VoiceDesign", "Base"], index=0)
         language = st.selectbox("Language", ["Auto", "chinese", "english", "japanese", "korean", "french", "german", "spanish", "russian"], index=0)
         output_format = st.selectbox("Output Format", ["opus", "wav", "flac", "ogg", "mp3"], index=0)
-        speaker = st.selectbox("Speaker", ["Vivian", "Serena", "Uncle_Fu", "Dylan", "Eric", "Ryan", "Aiden", "Ono_Anna", "Sohee"], index=0)
+        speaker = st.text_input("Speaker", value="Vivian")
         instruct = st.text_area("Instruction", value="")
         stream = st.checkbox("Enable streaming", value=False)
     
@@ -93,7 +95,7 @@ if submit:
                     sample_rate = 24000
                     
                     with requests.post(
-                        "http://localhost:8188/tts/generate",
+                        endpoint,
                         json=payload,
                         stream=True,
                         timeout=120
@@ -143,7 +145,7 @@ if submit:
                             st.error(f"Error: {response.status_code}")
                 else:
                     response = requests.post(
-                        "http://localhost:8188/tts/generate",
+                        endpoint,
                         json=payload,
                         timeout=120
                     )
@@ -195,6 +197,6 @@ if submit:
                         st.text(response.text)
                     
             except requests.exceptions.ConnectionError:
-                st.error("Could not connect to TTS service. Make sure it's running at http://localhost:8188")
+                st.error(f"Could not connect to TTS service. Make sure it's running at {endpoint}")
             except Exception as e:
                 st.error(f"Error: {str(e)}")
