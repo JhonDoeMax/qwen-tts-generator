@@ -85,40 +85,74 @@ if submit:
         
         with st.spinner("Generating speech..."):
             try:
-                response = requests.post(
-                    "http://localhost:8188/tts/generate",
-                    json=payload,
-                    timeout=120
-                )
-                
-                if response.status_code == 200:
-                    content_type = response.headers.get("Content-Type", "")
+                if stream:
+                    full_audio = b""
+                    audio_placeholder = st.empty()
+                    status_placeholder = st.empty()
                     
-                    if "audio" in content_type:
-                        st.audio(response.content, format=f"audio/{output_format}")
-                        st.success("Audio generated successfully!")
-                    elif "json" in content_type or "ndjson" in content_type:
-                        data = response.json()
-                        
-                        if "audio_data" in data:
-                            audio_bytes = base64.b64decode(data["audio_data"])
-                            format_map = {
-                                "opus": "audio/ogg",
-                                "wav": "audio/wav",
-                                "flac": "audio/flac",
-                                "ogg": "audio/ogg",
-                                "mp3": "audio/mp3"
-                            }
-                            audio_format = format_map.get(data.get("format", output_format), f"audio/{output_format}")
-                            st.audio(audio_bytes, format=audio_format)
-                            st.success(f"Audio generated! Duration: {data.get('duration_seconds', 'N/A')}s")
+                    with requests.post(
+                        "http://localhost:8188/tts/generate",
+                        json=payload,
+                        stream=True,
+                        timeout=120
+                    ) as response:
+                        if response.status_code == 200:
+                            for line in response.iter_lines():
+                                if line:
+                                    line = line.decode('utf-8')
+                                    try:
+                                        data = json.loads(line)
+                                        if "audio_data" in data:
+                                            chunk = base64.b64decode(data["audio_data"])
+                                            full_audio += chunk
+                                            audio_placeholder.audio(full_audio, format="audio/ogg")
+                                            status_placeholder.info(f"Duration: {data.get('duration_seconds', 0):.2f}s")
+                                        elif "text" in data:
+                                            status_placeholder.info(f"Processing: {data.get('text', '')}")
+                                    except json.JSONDecodeError:
+                                        continue
+                            
+                            if full_audio:
+                                st.success(f"Streaming complete! Duration: {len(full_audio)/6000:.2f}s")
+                            else:
+                                st.warning("No audio data received")
                         else:
-                            st.json(data)
-                    else:
-                        st.write(response.content)
+                            st.error(f"Error: {response.status_code}")
                 else:
-                    st.error(f"Error: {response.status_code}")
-                    st.text(response.text)
+                    response = requests.post(
+                        "http://localhost:8188/tts/generate",
+                        json=payload,
+                        timeout=120
+                    )
+                    
+                    if response.status_code == 200:
+                        content_type = response.headers.get("Content-Type", "")
+                        
+                        if "audio" in content_type:
+                            st.audio(response.content, format=f"audio/{output_format}")
+                            st.success("Audio generated successfully!")
+                        elif "json" in content_type or "ndjson" in content_type:
+                            data = response.json()
+                            
+                            if "audio_data" in data:
+                                audio_bytes = base64.b64decode(data["audio_data"])
+                                format_map = {
+                                    "opus": "audio/ogg",
+                                    "wav": "audio/wav",
+                                    "flac": "audio/flac",
+                                    "ogg": "audio/ogg",
+                                    "mp3": "audio/mp3"
+                                }
+                                audio_format = format_map.get(data.get("format", output_format), f"audio/{output_format}")
+                                st.audio(audio_bytes, format=audio_format)
+                                st.success(f"Audio generated! Duration: {data.get('duration_seconds', 'N/A')}s")
+                            else:
+                                st.json(data)
+                        else:
+                            st.write(response.content)
+                    else:
+                        st.error(f"Error: {response.status_code}")
+                        st.text(response.text)
                     
             except requests.exceptions.ConnectionError:
                 st.error("Could not connect to TTS service. Make sure it's running at http://localhost:8188")
